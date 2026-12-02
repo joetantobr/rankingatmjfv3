@@ -118,6 +118,17 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
+  // Remove o selo "Edit with Lovable" sempre que ele aparecer no body.
+  useEffect(() => {
+    const removeBadge = () => {
+      document.querySelectorAll("#lovable-badge").forEach((el) => el.remove());
+    };
+    removeBadge();
+    const observer = new MutationObserver(removeBadge);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}

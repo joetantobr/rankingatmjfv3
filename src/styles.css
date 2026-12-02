@@ -142,3 +142,6 @@
     color: var(--color-foreground);
   }
 }
+
+/* Esconde o selo "Edit with Lovable" */
+#lovable-badge{display:none!important;visibility:hidden!important;pointer-events:none!important}
