@@ -720,6 +720,7 @@ html.cl .tsh.gcl{background:transparent;color:var(--tx);border:2px solid}html.cl
 
 <div class="modal" id="emM"><div class="sheet"><h3>✏️ Corrigir partida</h3><p class="legend" id="emInfo"></p>
   <div class="field"><span>Quem ganhou?</span><div class="seg" id="emW" style="grid-template-columns:1fr 1fr"></div></div>
+  <div id="emSw"></div>
   <label class="field"><span>Placar do vencedor x perdedor (ex.: 3x1; vazio = sem placar)</span><input id="emS" maxlength="5" autocomplete="off"></label>
   <label class="field"><span>Data e horário da partida</span><input id="emD" type="datetime-local" style="width:100%"></label><p class="legend" id="emSe" style="margin-top:-4px"></p>
   <div id="emErr" class="dn"></div><button class="pri" id="emOk">Salvar correção</button><button class="sec" data-close>Cancelar</button></div></div>
@@ -2216,12 +2217,20 @@ function reqMatch(id){
 }
 function editMatch(id){
   const m=S.matches.find(x=>x.id===id); if(!m)return; let w=m.winner; const DG_=dGroup(m), isD=!!(m.dbl&&DG_&&DG_.length===2);
-  const ids=[m.winner,m.loser], draw=()=>{$('emW').innerHTML=isD?[['w',wLbl(m)],['l',lLbl(m)]].map(([k,t])=>`<button data-id="${k}" class="${(k==='w')===(w===m.winner)?'on':''}">${esc(t)}</button>`).join(''):ids.map(i=>`<button data-id="${i}" class="${w===i?'on':''}">${esc(nameOf(i,i===m.winner?m.wn:m.ln))}</button>`).join('');$('emW').querySelectorAll('button').forEach(b=>b.onclick=()=>{w=isD?(b.dataset.id==='w'?m.winner:m.loser):b.dataset.id;draw()})};
+  let ids=[m.winner,m.loser], draw=()=>{$('emW').innerHTML=isD?[['w',wLbl(m)],['l',lLbl(m)]].map(([k,t])=>`<button data-id="${k}" class="${(k==='w')===(w===m.winner)?'on':''}">${esc(t)}</button>`).join(''):ids.map(i=>`<button data-id="${i}" class="${w===i?'on':''}">${esc(nameOf(i,i===m.winner?m.wn:m.ln))}</button>`).join('');$('emW').querySelectorAll('button').forEach(b=>b.onclick=()=>{w=isD?(b.dataset.id==='w'?m.winner:m.loser):b.dataset.id;draw()})};
   const info=()=>{$('emInfo').textContent='Partida de '+fmt(m.at)+(m.cr&&m.cr!==m.at?' (lançada em '+fmt(m.cr)+')':'')+'. '+((m.by||m.dev)?'Lançada por '+(byTxt(m)||'—')+(m.dev?' · '+devTxt(m.dev):'')+'. ':'')+'A pontuação de todos é recalculada automaticamente.'}; info(); loadNames([m.by]).then(c=>c&&info()); $('emS').value=m.score||''; $('emErr').textContent=''; draw();
   const toIn=t=>{const d=new Date(t);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
   $('emD').value=toIn(m.at);
   const note=()=>{const t=new Date($('emD').value).getTime(); $('emSe').textContent=isNaN(t)?'':'Esta data fica na '+sN(seasonOf({at:t}))+'.'+(m.link?' Esta partida vale em outros clubes, mas a correção vale só neste clube.':'')};
   $('emD').oninput=note; note();
+  const swB=$('emSw'); swB.innerHTML='';
+  if(!isD&&!m.tid&&!m.link){
+    const pl=[...S.raw].sort((a,b)=>String(a.name).localeCompare(String(b.name),'pt-BR'));
+    [0,1].forEach(k=>{const lab=document.createElement('label'); lab.className='field'; const has=pl.some(q=>q.id===ids[k]);
+      lab.innerHTML=`<span>Trocar o ${k?'perdedor':'vencedor'} (se marcou o jogador errado)</span><select style="width:100%">${has?'':`<option value="${ids[k]}" selected>${esc(nameOf(ids[k],k?m.ln:m.wn))}</option>`}${pl.map(q=>`<option value="${q.id}"${q.id===ids[k]?' selected':''}>${esc(q.name)}${q.hidden?' (oculto)':''}</option>`).join('')}</select>`;
+      const sel=lab.querySelector('select'); sel.onchange=()=>{const v=sel.value; if(v===ids[1-k]){$('emErr').textContent='Os dois jogadores precisam ser diferentes.'; sel.value=ids[k]; return} $('emErr').textContent=''; if(w===ids[k])w=v; ids[k]=v; draw()};
+      swB.appendChild(lab)});
+  }
   $('emOk').onclick=async()=>{const v=$('emS').value.replace(/\s/g,'').toLowerCase();
     if(v&&!/^\d+x\d+$/.test(v)){$('emErr').textContent='Use o formato 3x1.';return}
     if(v){const[a,c]=v.split('x').map(Number);if(a<=c){$('emErr').textContent='O vencedor precisa ter mais sets.';return}}
@@ -2233,7 +2242,7 @@ function editMatch(id){
       for(const x of DG_){ const d=x.dbl, nd=sw?{...d,w:d.l,l:d.w,wn:d.ln,ln:d.wn}:d; {const o={...x,...(sw?{winner:x.loser,loser:x.winner,wn:x.ln,ln:x.wn}:{}),dbl:nd,score:v,at}; if(sw||v!==(x.score||''))delete o.sp; await put('matches',o)} }
       await logA(`Partida de duplas corrigida (${fmt(m.at)}): ${o} → ${sw?lLbl(m):wLbl(m)} ${v} ${sw?wLbl(m):lLbl(m)}`+(at!==m.at?` · data ${fmt(m.at)} → ${fmt(at)}`:'')); $('emM').classList.remove('on'); return }
     const l=ids.find(i=>i!==w), o=`${nameOf(m.winner,m.wn)} ${m.score||''} ${nameOf(m.loser,m.ln)}`;
-    {const o={...m,winner:w,loser:l,wn:nameOf(w),ln:nameOf(l),score:v,at}; if(w!==m.winner||v!==(m.score||''))delete o.sp; await put('matches',o)}
+    {const o={...m,winner:w,loser:l,wn:nameOf(w),ln:nameOf(l),score:v,at}; if(w!==m.winner||l!==m.loser||v!==(m.score||''))delete o.sp; await put('matches',o)}
     await logA(`Partida corrigida (${fmt(m.at)}): ${o} → ${nameOf(w)} ${v} ${nameOf(l)}`+(at!==m.at?` · data ${fmt(m.at)} → ${fmt(at)}`:'')); $('emM').classList.remove('on')};
   open('emM');
 }
@@ -2658,7 +2667,7 @@ function fitFoot(){const h=document.getElementById('foot'); if(!h)return; h.clas
 addEventListener('resize',fitFoot);
 function fitTitle(){const h=document.querySelector('h1.ttl'); if(!h)return; h.style.fontSize=''; if(!h.clientWidth)return; let fs=parseFloat(getComputedStyle(h).fontSize); while(h.scrollWidth>h.clientWidth+1&&fs>8){fs-=1;h.style.fontSize=fs+'px'}}
 addEventListener('resize',fitTitle); if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitTitle);
-const APP_VERSION='0.5.1.11'; $('ver').textContent=APP_VERSION;
+const APP_VERSION='0.5.1.12'; $('ver').textContent=APP_VERSION;
 /* rodapé sempre em uma linha: se não couber, diminui a fonte (ver fitFoot) */
 async function saveJpg(btn,name,W,H,paint){
   if(!dl)return; const k=Math.min(2,Math.sqrt(12e6/(W*H))), c=document.createElement('canvas'); c.width=Math.round(W*k); c.height=Math.round(H*k);
